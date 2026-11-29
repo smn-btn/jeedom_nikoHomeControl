@@ -1,7 +1,7 @@
 {
 	"id": "nhc",
 	"name": "Niko Home Control",
-	"pluginVersion": "0.1",
+	"pluginVersion": "1.2",
 	"description": {
 		"fr_FR": "Ce plugin permet de piloter les équipements de votre installation Niko Home Control. Il utilise l'API locale (Hobby API) fournie par Niko, qui communique via le protocole MQTT."
 	},
