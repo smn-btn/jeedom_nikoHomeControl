@@ -219,7 +219,9 @@ class nhc extends eqLogic {
     $python_cmd = $python_venv ? $python_venv : 'python3';
     log::add('nhc', 'debug', 'Python choisi: ' . $python_cmd . ($python_venv ? ' (venv)' : ' (système)'));
     
-    $cmd = 'cd ' . $path . ' && ' . $python_cmd . ' demond.py';
+    // Pas de "cd ... &&" : avec "a && b >> log 2>&1 &", le sous-shell en arrière-plan garde
+    // la sortie standard d'exec() ouverte et exec() bloque jusqu'à l'arrêt du démon (cas avec bash).
+    $cmd = $python_cmd . ' ' . $path . '/demond.py';
     log::add('nhc', 'debug', 'Commande de base: ' . $cmd);
     
     $loglevel = log::convertLogLevel(log::getLogLevel('nhc'));
