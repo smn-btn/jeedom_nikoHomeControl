@@ -16,6 +16,7 @@ docs/.sass-cache/
 # Environnement virtuel Python
 .venv/
 venv/
+python_venv/
 env/
 
 

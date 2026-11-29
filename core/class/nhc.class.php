@@ -122,6 +122,24 @@ class nhc extends eqLogic {
     }
   }
 
+  /**
+   * Retourne le chemin du python3 de l'environnement virtuel, ou false s'il n'existe pas.
+   * - resources/python_venv : créé par le core Jeedom (4.4+) à partir de plugin_info/packages.json
+   * - resources/venv        : ancien chemin créé par resources/install_apt.sh
+   */
+  public static function getPythonVenvPath() {
+    $resources = realpath(dirname(__FILE__) . '/../../resources');
+    foreach (array('python_venv', 'venv') as $dir) {
+      $path = $resources . '/' . $dir . '/bin/python3';
+      if (file_exists($path)) {
+        log::add('nhc', 'debug', 'Environnement virtuel trouvé: ' . $path . ' -> ' . realpath($path));
+        return $path;
+      }
+      log::add('nhc', 'debug', 'Environnement virtuel absent: ' . $path);
+    }
+    return false;
+  }
+
   /*
   * Permet de récupérer les informations sur le démon
   */
@@ -195,16 +213,7 @@ class nhc extends eqLogic {
     $path = realpath(dirname(__FILE__) . '/../../resources/demond');
     log::add('nhc', 'debug', 'Répertoire démon: ' . $path);
     
-    $python_venv_path = dirname(__FILE__) . '/../../resources/venv/bin/python3';
-    $python_venv = file_exists($python_venv_path) ? $python_venv_path : false;
-    log::add('nhc', 'debug', 'Chemin venv: ' . $python_venv_path);
-    log::add('nhc', 'debug', 'Venv existe: ' . ($python_venv ? 'OUI' : 'NON'));
-    
-    if ($python_venv) {
-      $python_venv_real = realpath($python_venv_path);
-      log::add('nhc', 'debug', 'Venv pointe vers: ' . ($python_venv_real ? $python_venv_real : 'ERREUR'));
-    }
-    
+    $python_venv = self::getPythonVenvPath();
     // Utiliser l'environnement virtuel Python si disponible, sinon python3 système
     $python_cmd = $python_venv ? $python_venv : 'python3';
     log::add('nhc', 'debug', 'Python choisi: ' . $python_cmd . ($python_venv ? ' (venv)' : ' (système)'));
@@ -393,16 +402,7 @@ class nhc extends eqLogic {
     log::add('nhc', 'debug', 'Vérification dépendances Python...');
     
     // Déterminer quel Python utiliser (environnement virtuel ou système)
-    $python_venv_path = dirname(__FILE__) . '/../../resources/venv/bin/python3';
-    $python_venv = file_exists($python_venv_path) ? $python_venv_path : false;
-    log::add('nhc', 'debug', 'Chemin venv: ' . $python_venv_path);
-    log::add('nhc', 'debug', 'Venv existe: ' . ($python_venv ? 'OUI' : 'NON'));
-    
-    if ($python_venv) {
-      $python_venv_real = realpath($python_venv_path);
-      log::add('nhc', 'debug', 'Venv pointe vers: ' . ($python_venv_real ? $python_venv_real : 'ERREUR'));
-    }
-    
+    $python_venv = self::getPythonVenvPath();
     $python_cmd = $python_venv ? $python_venv : 'python3';
     log::add('nhc', 'debug', 'Python choisi: ' . $python_cmd);
     
