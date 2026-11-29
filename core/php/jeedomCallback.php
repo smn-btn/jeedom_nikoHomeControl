@@ -72,6 +72,23 @@ try {
                 }
                 break;
                 
+            case 'daemon_started':
+            case 'mqtt_connected':
+            case 'command_sent':
+                log::add('nhc', 'info', $result['action'] . ' : ' . (isset($result['message']) ? $result['message'] : ''));
+                break;
+
+            case 'mqtt_error':
+            case 'command_error':
+                $detail = isset($result['error']) ? $result['error'] : (isset($result['message']) ? $result['message'] : print_r($result, true));
+                log::add('nhc', 'error', $result['action'] . ' : ' . $detail);
+                break;
+
+            case 'connection_test_result':
+                $level = (isset($result['status']) && $result['status'] === 'success') ? 'info' : 'error';
+                log::add('nhc', $level, 'Test de connexion Niko : ' . (isset($result['message']) ? $result['message'] : ''));
+                break;
+
             case 'mqtt_message':
                 // Traitement des messages MQTT pour mise à jour temps réel des équipements Jeedom
                 if (isset($result['topic']) && isset($result['data'])) {
