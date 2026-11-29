@@ -23,7 +23,7 @@ Une fois sur la page de configuration du plugin, vous devrez renseigner les info
 -   **Token d'accès (JWT)** : Le token que vous avez généré via le Hobby Profile.
 
 Après avoir sauvegardé ces informations, vous devrez :
-1.  **Installer les dépendances** : Cliquez sur le bouton `Relancer` dans la section `Dépendances`.
+1.  **Installer les dépendances** : Cliquez sur le bouton `Relancer` dans la section `Dépendances`. Jeedom installe les modules Python nécessaires (`paho-mqtt`, `requests`) dans un environnement virtuel dédié au plugin (`resources/python_venv`). Le suivi de l'installation est visible dans le log `nhc_update`.
 2.  **Démarrer le démon** : Une fois les dépendances installées, le démon devrait démarrer automatiquement. Vous pouvez vérifier son statut dans la section `Démon`. S'il n'est pas `OK`, vous pouvez le démarrer manuellement.
 
 ## Utilisation
@@ -59,6 +59,10 @@ Grâce à l'utilisation des types génériques, l'équipement est compatible ave
 Vérifiez les points suivants :
 - Assurez-vous que les dépendances sont bien installées et à jour (statut `OK`).
 - Consultez les logs du plugin (`nhc` et `nhc_update`) depuis le menu `Analyse` → `Logs` pour identifier l'erreur. Souvent, un problème de configuration (IP ou Token) empêche le démon de se lancer.
+
+**Le démon ne démarre plus après une migration de Jeedom (Debian 12 / PHP 8)**
+- Mettez à jour le plugin en version 1.2 ou supérieure, puis relancez l'installation des dépendances.
+- Si Jeedom a désactivé la gestion automatique du démon après plusieurs échecs (message « relancé plus de 3 fois consécutivement »), réactivez-la dans la section `Démon` de la page du plugin.
 
 **La découverte ne trouve aucun équipement**
 - Vérifiez que le démon est bien en statut `OK`.

@@ -122,6 +122,24 @@ class nhc extends eqLogic {
     }
   }
 
+  /**
+   * Retourne le chemin du python3 de l'environnement virtuel, ou false s'il n'existe pas.
+   * - resources/python_venv : créé par le core Jeedom (4.4+) à partir de plugin_info/packages.json
+   * - resources/venv        : ancien chemin créé par resources/install_apt.sh
+   */
+  public static function getPythonVenvPath() {
+    $resources = realpath(dirname(__FILE__) . '/../../resources');
+    foreach (array('python_venv', 'venv') as $dir) {
+      $path = $resources . '/' . $dir . '/bin/python3';
+      if (file_exists($path)) {
+        log::add('nhc', 'debug', 'Environnement virtuel trouvé: ' . $path . ' -> ' . realpath($path));
+        return $path;
+      }
+      log::add('nhc', 'debug', 'Environnement virtuel absent: ' . $path);
+    }
+    return false;
+  }
+
   /*
   * Permet de récupérer les informations sur le démon
   */
@@ -136,7 +154,8 @@ class nhc extends eqLogic {
     
     if (file_exists($pid_file)) {
       log::add('nhc', 'debug', 'Fichier PID trouvé');
-      if (posix_getsid(trim(file_get_contents($pid_file)))) {
+      $pid = intval(trim((string) file_get_contents($pid_file)));
+      if ($pid > 0 && posix_getsid($pid)) {
         $return['state'] = 'ok';
         log::add('nhc', 'debug', 'Démon actif');
       } else {
@@ -195,21 +214,14 @@ class nhc extends eqLogic {
     $path = realpath(dirname(__FILE__) . '/../../resources/demond');
     log::add('nhc', 'debug', 'Répertoire démon: ' . $path);
     
-    $python_venv_path = dirname(__FILE__) . '/../../resources/venv/bin/python3';
-    $python_venv = file_exists($python_venv_path) ? $python_venv_path : false;
-    log::add('nhc', 'debug', 'Chemin venv: ' . $python_venv_path);
-    log::add('nhc', 'debug', 'Venv existe: ' . ($python_venv ? 'OUI' : 'NON'));
-    
-    if ($python_venv) {
-      $python_venv_real = realpath($python_venv_path);
-      log::add('nhc', 'debug', 'Venv pointe vers: ' . ($python_venv_real ? $python_venv_real : 'ERREUR'));
-    }
-    
+    $python_venv = self::getPythonVenvPath();
     // Utiliser l'environnement virtuel Python si disponible, sinon python3 système
     $python_cmd = $python_venv ? $python_venv : 'python3';
     log::add('nhc', 'debug', 'Python choisi: ' . $python_cmd . ($python_venv ? ' (venv)' : ' (système)'));
     
-    $cmd = 'cd ' . $path . ' && ' . $python_cmd . ' demond.py';
+    // Pas de "cd ... &&" : avec "a && b >> log 2>&1 &", le sous-shell en arrière-plan garde
+    // la sortie standard d'exec() ouverte et exec() bloque jusqu'à l'arrêt du démon (cas avec bash).
+    $cmd = $python_cmd . ' ' . $path . '/demond.py';
     log::add('nhc', 'debug', 'Commande de base: ' . $cmd);
     
     $loglevel = log::convertLogLevel(log::getLogLevel('nhc'));
@@ -241,7 +253,8 @@ class nhc extends eqLogic {
     $cmd .= ' --niko_jwt ' . $niko_jwt;
     log::add('nhc', 'debug', 'Niko JWT utilisé (valeur masquée pour sécurité)');
     
-    log::add('nhc', 'info', 'Lancement démon nhc : ' . $cmd);
+    $cmd_log = str_replace(array($apikey, $niko_jwt), array('[masqué]', '[masqué]'), $cmd);
+    log::add('nhc', 'info', 'Lancement démon nhc : ' . $cmd_log);
     
     $full_cmd = $cmd . ' >> ' . log::getPathToLog('nhc') . ' 2>&1 &';
     log::add('nhc', 'debug', 'Exécution de la commande...');
@@ -393,23 +406,14 @@ class nhc extends eqLogic {
     log::add('nhc', 'debug', 'Vérification dépendances Python...');
     
     // Déterminer quel Python utiliser (environnement virtuel ou système)
-    $python_venv_path = dirname(__FILE__) . '/../../resources/venv/bin/python3';
-    $python_venv = file_exists($python_venv_path) ? $python_venv_path : false;
-    log::add('nhc', 'debug', 'Chemin venv: ' . $python_venv_path);
-    log::add('nhc', 'debug', 'Venv existe: ' . ($python_venv ? 'OUI' : 'NON'));
-    
-    if ($python_venv) {
-      $python_venv_real = realpath($python_venv_path);
-      log::add('nhc', 'debug', 'Venv pointe vers: ' . ($python_venv_real ? $python_venv_real : 'ERREUR'));
-    }
-    
+    $python_venv = self::getPythonVenvPath();
     $python_cmd = $python_venv ? $python_venv : 'python3';
     log::add('nhc', 'debug', 'Python choisi: ' . $python_cmd);
     
     // Vérifier la présence de Python
     if ($python_cmd === 'python3') {
       log::add('nhc', 'debug', 'Utilisation Python système');
-      $python_check = shell_exec('which python3 2>/dev/null');
+      $python_check = (string) shell_exec('which python3 2>/dev/null');
       log::add('nhc', 'debug', 'which python3: ' . ($python_check ? trim($python_check) : 'VIDE'));
       
       if (empty(trim($python_check))) {
@@ -430,13 +434,13 @@ class nhc extends eqLogic {
     }
     
     // Vérifier version Python
-    $python_version = shell_exec($python_cmd . ' --version 2>&1');
+    $python_version = (string) shell_exec($python_cmd . ' --version 2>&1');
     log::add('nhc', 'debug', 'Version Python: ' . trim($python_version));
     
     // Vérifier la présence du module paho-mqtt
     log::add('nhc', 'debug', 'Test des modules Python avec script de validation...');
     $validation_script = dirname(__FILE__) . '/../../resources/validate_dependencies.sh';
-    $validation_result = shell_exec($validation_script . ' 2>&1');
+    $validation_result = (string) shell_exec($validation_script . ' 2>&1');
     log::add('nhc', 'debug', 'Résultat validation: ' . trim($validation_result));
     
     if (trim($validation_result) !== 'OK') {
@@ -480,44 +484,71 @@ class nhc extends eqLogic {
     // La découverte est asynchrone. On envoie juste la commande au démon.
     // Le démon enverra les résultats au callback PHP.
     try {
-      $socketport = config::byKey('socketport', 'nhc', '55001');
-      $socket = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
-      if ($socket === false) {
-        throw new Exception('socket_create() a échoué: ' . socket_strerror(socket_last_error()));
-      }
-
-      // Timeout court pour la connexion et l'envoi
-      socket_set_option($socket, SOL_SOCKET, SO_SNDTIMEO, array('sec' => 2, 'usec' => 0));
-
-      $result = socket_connect($socket, '127.0.0.1', intval($socketport));
-      if ($result === false) {
-        throw new Exception('socket_connect() a échoué: ' . socket_strerror(socket_last_error($socket)));
-      }
-
-      $apikey = jeedom::getApiKey('nhc');
-      $command = json_encode(array(
-        'apikey' => $apikey,
-        'action' => 'discover_devices'
-      ));
-
       log::add('nhc', 'debug', 'Envoi de la commande de découverte au démon');
-      $sent = socket_write($socket, $command . "\n");
-      if ($sent === false) {
-        throw new Exception('socket_write() a échoué: ' . socket_strerror(socket_last_error($socket)));
-      }
-
-      socket_close($socket);
-
+      self::sendToDaemon(array('action' => 'discover_devices'));
       log::add('nhc', 'info', 'Commande de découverte envoyée au démon. Les résultats arriveront de manière asynchrone.');
       return array('message' => 'Scan en cours. Les équipements apparaîtront d\'ici quelques secondes. Veuillez rafraîchir la page.');
-
     } catch (Exception $e) {
-      if (isset($socket) && is_resource($socket)) {
-        socket_close($socket);
-      }
       log::add('nhc', 'error', 'Erreur lors de l\'envoi de la commande de découverte : ' . $e->getMessage());
       return array('error' => 'Erreur de communication avec le démon : ' . $e->getMessage());
     }
+  }
+
+  /**
+   * Envoie un message JSON au démon via son socket local (la clé API est ajoutée automatiquement).
+   * @param array $payload
+   * @throws Exception si le démon est injoignable
+   */
+  public static function sendToDaemon($payload) {
+    $payload['apikey'] = jeedom::getApiKey('nhc');
+    $socketport = intval(config::byKey('socketport', 'nhc', '55001'));
+
+    $socket = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
+    if ($socket === false) {
+      throw new Exception('socket_create() a échoué : ' . socket_strerror(socket_last_error()));
+    }
+    try {
+      socket_set_option($socket, SOL_SOCKET, SO_RCVTIMEO, array('sec' => 5, 'usec' => 0));
+      socket_set_option($socket, SOL_SOCKET, SO_SNDTIMEO, array('sec' => 2, 'usec' => 0));
+      if (socket_connect($socket, '127.0.0.1', $socketport) === false) {
+        throw new Exception('connexion au démon impossible : ' . socket_strerror(socket_last_error($socket)));
+      }
+      if (socket_write($socket, json_encode($payload) . "\n") === false) {
+        throw new Exception('envoi au démon impossible : ' . socket_strerror(socket_last_error($socket)));
+      }
+    } finally {
+      // PHP 8 : socket_create() renvoie un objet Socket (plus une ressource), on ferme toujours
+      socket_close($socket);
+    }
+  }
+
+  /**
+   * Demande au démon de tester la connexion à la passerelle Niko.
+   * Le résultat arrive de manière asynchrone (action connection_test_result, visible dans le log nhc).
+   */
+  public static function testNikoConnection($niko_ip, $niko_jwt) {
+    self::sendToDaemon(array(
+      'action' => 'test_niko_connection',
+      'ip' => $niko_ip,
+      'jwt' => $niko_jwt
+    ));
+    return array('message' => 'Test de connexion lancé. Le résultat sera visible dans le log nhc.');
+  }
+
+  /**
+   * Envoie une commande à un équipement Niko via le démon.
+   */
+  public static function sendCommand($device_id, $command, $value = null) {
+    if (empty($device_id) || empty($command)) {
+      throw new Exception(__('Paramètres device_id et command obligatoires', __FILE__));
+    }
+    self::sendToDaemon(array(
+      'action' => 'send_command',
+      'device_id' => $device_id,
+      'command' => $command,
+      'value' => $value
+    ));
+    return array('message' => 'Commande envoyée');
   }
 
     /*
@@ -703,10 +734,6 @@ class nhcCmd extends cmd {
     $eqLogic = $this->getEqLogic();
     // On ne traite que les commandes volet spécifiques
     if (in_array($logicalId, array('up', 'down', 'stop', 'slider'))) {
-      // Récupère le port du socket utilisé par le démon Python
-      $socketport = config::byKey('socketport', 'nhc', '55001');
-      // Récupère la clé API Jeedom pour sécuriser la communication
-      $apikey = jeedom::getApiKey('nhc');
       // Récupère l'UUID de l'équipement cible
       $uuid = $eqLogic->getConfiguration('uuid');
       $commandType = '';
@@ -725,36 +752,9 @@ class nhcCmd extends cmd {
         $commandType = 'Position'; // Action pour positionner le volet
         $value = isset($_options['slider']) ? strval(intval($_options['slider'])) : '0';
       }
-      // Prépare la commande MQTT à envoyer au démon Python
-      $mqttCommand = array(
-        'apikey' => $apikey,
-        'action' => 'send_command',
-        'device_id' => $uuid,
-        'command' => $commandType,
-        'value' => $value
-      );
-
+      // Envoie la commande au démon Python, qui la relaie en MQTT
       try {
-        // Création du socket TCP pour communiquer avec le démon
-        $socket = socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
-        if ($socket === false) {
-          throw new Exception('Impossible de créer le socket : ' . socket_strerror(socket_last_error()));
-        }
-        // Configuration des timeouts pour la connexion
-        socket_set_option($socket, SOL_SOCKET, SO_RCVTIMEO, array('sec' => 5, 'usec' => 0));
-        socket_set_option($socket, SOL_SOCKET, SO_SNDTIMEO, array('sec' => 2, 'usec' => 0));
-        // Connexion au démon Python sur le port défini
-        $result = socket_connect($socket, '127.0.0.1', intval($socketport));
-        if ($result === false) {
-          throw new Exception('Impossible de se connecter au démon : ' . socket_strerror(socket_last_error($socket)));
-        }
-        // Envoi de la commande MQTT au format JSON
-        $sent = socket_write($socket, json_encode($mqttCommand) . "\n");
-        if ($sent === false) {
-          throw new Exception('Erreur envoi commande : ' . socket_strerror(socket_last_error($socket)));
-        }
-        // Fermeture du socket après l'envoi
-        socket_close($socket);
+        nhc::sendCommand($uuid, $commandType, $value);
       } catch (Exception $e) {
         log::add('nhc', 'error', 'Erreur lors de l\'envoi de la commande MQTT : ' . $e->getMessage());
       }

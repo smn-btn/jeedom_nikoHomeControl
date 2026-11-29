@@ -4,6 +4,15 @@
 >
 >S'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
+# 29/11/2026 - v1.2
+- Compatibilité Jeedom 4.4+ / Debian 12 / PHP 8 : le plugin utilise désormais l'environnement Python `resources/python_venv` créé par Jeedom à partir de `packages.json` (l'ancien `resources/venv` reste supporté). Corrige le démon qui ne démarrait plus après la migration.
+- Correction d'un blocage au lancement du démon : la commande de démarrage ne rendait la main qu'à l'arrêt du démon, ce qui provoquait des relances en boucle (« relancé plus de 3 fois consécutivement »).
+- Suppression de l'ancienne installation des dépendances à la mise à jour du plugin (erreurs `apt`/`pip` dans les logs). Les dépendances sont gérées uniquement par Jeedom.
+- Correction de la vérification de l'état des dépendances.
+- La clé API et le token JWT ne sont plus écrits en clair dans les logs.
+- Compatibilité PHP 8 : fermeture systématique du socket vers le démon, lecture sécurisée du fichier PID, suppression des avertissements de dépréciation.
+- Les messages du démon (démarrage, connexion MQTT, envoi de commande, erreurs) sont désormais affichés clairement dans le log `nhc`.
+
 # 18/03/2026 - v1.1
 - Reconnexion automatique MQTT en cas de perte de connexion (ex: coupure de courant simultanée de Jeedom et de la box Niko).
 - Vérification périodique de l'état de la connexion MQTT dans la boucle principale du démon.
